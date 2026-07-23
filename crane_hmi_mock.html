@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Crane HMI Demo</title>
+<style>
+  :root{
+    --panel-bg: #1c2530;
+    --panel-bg2: #232f3d;
+    --frame: #0e141b;
+    --accent: #ff9f1c;
+    --ok-green: #2ecc71;
+    --off-red: #e74c3c;
+    --amber: #f1c40f;
+    --text-main: #e8edf2;
+    --text-dim: #8fa1b3;
+    --field-bg: #10161d;
+    --border: #34455a;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:0; min-height:100vh;
+    background:#05070a;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Segoe UI', Tahoma, Arial, sans-serif;
+  }
+  .bezel{
+    width:920px; height:680px;
+    background: linear-gradient(145deg,#151a20,#0a0d10);
+    border-radius:14px;
+    padding:22px;
+    box-shadow: 0 0 0 2px #000, 0 20px 60px rgba(0,0,0,.7);
+  }
+  .screen{
+    width:100%; height:100%;
+    background: var(--panel-bg);
+    border-radius:4px;
+    position:relative;
+    overflow:hidden;
+    border:1px solid #000;
+  }
+  .topbar{
+    height:34px;
+    background: var(--frame);
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 12px;
+    border-bottom:1px solid #000;
+  }
+  .topbar .title{ color:var(--text-dim); font-size:12px; letter-spacing:1px; text-transform:uppercase; }
+  .topbar .clock{ color:var(--text-dim); font-size:12px; font-variant-numeric: tabular-nums; }
+
+  /* ================= LOGIN VIEW ================= */
+  #loginView{
+    position:absolute; inset:34px 0 0 0;
+    display:flex; align-items:center; justify-content:center;
+    background: radial-gradient(circle at 50% 30%, #26313f, #151d26 75%);
+  }
+  .login-card{
+    width:340px;
+    background: var(--panel-bg2);
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:22px 24px 26px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  .login-card h2{ margin:0 0 4px; color:var(--text-main); font-size:16px; letter-spacing:.5px; }
+  .login-card .sub{ margin:0 0 18px; color:var(--text-dim); font-size:11px; }
+  .field-group{ margin-bottom:14px; }
+  .field-group label{ display:block; color:var(--text-dim); font-size:11px; margin-bottom:5px; text-transform:uppercase; letter-spacing:.5px; }
+  .field-group input{
+    width:100%; padding:9px 10px; background: var(--field-bg); border:1px solid var(--border);
+    border-radius:3px; color: var(--text-main); font-size:14px; outline:none;
+  }
+  .field-group input:focus{ border-color: var(--accent); }
+  .login-btn{
+    width:100%; padding:10px; margin-top:6px;
+    background: linear-gradient(180deg,#ffb347,#e08600);
+    border:1px solid #b46b00; border-radius:3px;
+    color:#241300; font-weight:600; font-size:13px; letter-spacing:.5px; cursor:pointer; text-transform:uppercase;
+  }
+  .login-btn:active{ filter:brightness(.92); }
+  .err-msg{ color:#ff6b6b; font-size:11px; margin-top:8px; min-height:14px; }
+  .hint{ margin-top:14px; padding-top:12px; border-top:1px solid var(--border); color:#5b6b7d; font-size:10px; line-height:1.5; }
+
+  /* ================= MAIN VIEW ================= */
+  #mainView{
+    position:absolute; inset:34px 0 0 0;
+    display:none;
+    padding:14px 18px;
+    overflow-y:auto;
+  }
+  .header-row{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; }
+  .user-chip{ color:var(--text-dim); font-size:12px; }
+  .user-chip span{ color:var(--accent); font-weight:600; }
+  .logout{ color:var(--text-dim); font-size:11px; cursor:pointer; text-decoration:underline; }
+
+  .position-readout{
+    position:absolute; top:34px; right:0;
+    background: var(--frame); border:1px solid var(--border); border-radius:0 0 0 6px;
+    padding:8px 16px; text-align:right;
+  }
+  .position-readout .label{ color:var(--text-dim); font-size:10px; text-transform:uppercase; letter-spacing:.5px; }
+  .position-readout .value{ color:var(--ok-green); font-size:20px; font-weight:700; font-variant-numeric: tabular-nums; }
+  .position-readout .unit{ color:var(--text-dim); font-size:11px; margin-left:3px; }
+
+  .section-title{
+    color:var(--text-main); font-size:13px; font-weight:700; letter-spacing:.8px; text-transform:uppercase;
+    margin:20px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--border);
+  }
+
+  /* gate feedback indicators (read-only status, not switches) */
+  .gate-row{ display:flex; gap:18px; flex-wrap:wrap; }
+  .gate-card{
+    width:180px; background: var(--panel-bg2); border:1px solid var(--border); border-radius:6px;
+    padding:14px; display:flex; flex-direction:column; align-items:center; gap:10px;
+  }
+  .gate-card .gate-name{ color:var(--text-main); font-size:12px; font-weight:600; text-align:center; min-height:28px; }
+  .gate-lamp{
+    width:20px; height:20px; border-radius:50%; background:#3a1010;
+    border:2px solid #5a1a1a; box-shadow: inset 0 0 4px rgba(0,0,0,.6);
+  }
+  .gate-lamp.locked{ background: radial-gradient(circle at 35% 30%, #6dff9a, #1e8449); border-color:#1e8449; box-shadow: 0 0 8px #2ecc71aa; }
+  .gate-status{ font-size:10px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--off-red); }
+  .gate-status.locked{ color:var(--ok-green); }
+
+  /* speed limitation buttons */
+  .speed-header{ display:flex; align-items:center; justify-content:space-between; }
+  .enable-toggle{ display:flex; align-items:center; gap:10px; }
+  .enable-label{ color:var(--text-dim); font-size:11px; text-transform:uppercase; letter-spacing:.5px; }
+  .toggle-track{
+    width:46px; height:24px; background: var(--field-bg); border:1px solid var(--border);
+    border-radius:12px; position:relative; cursor:pointer;
+  }
+  .toggle-knob{
+    width:18px; height:18px; background: linear-gradient(180deg,#3a4b5e,#20303f);
+    border:1px solid #4a5d72; border-radius:50%; position:absolute; left:2px; top:2px;
+    transition: left .15s ease;
+  }
+  .toggle-track.on{ border-color:#1e8449; }
+  .toggle-track.on .toggle-knob{ left:24px; background: linear-gradient(180deg,#2ecc71,#1e8449); border-color:#1e8449; }
+
+  .speed-row{ display:flex; gap:14px; margin-top:12px; }
+  .speed-btn{
+    width:90px; padding:14px 0; text-align:center; background: var(--panel-bg2);
+    border:1px solid var(--border); border-radius:6px; cursor:pointer; color:var(--text-dim);
+    font-size:14px; font-weight:700;
+  }
+  .speed-btn.active{
+    background: linear-gradient(180deg,#ffd27a,#e08600); color:#241300; border-color:#b46b00;
+  }
+  .speed-row.disabled .speed-btn{
+    opacity:.35; cursor:not-allowed; pointer-events:none;
+  }
+
+  .footer-note{ margin-top:22px; color:#4a5b6d; font-size:10px; text-align:center; }
+
+  /* ===== TLS Cylinder Position Gauges ===== */
+  .hoist-block{ margin-bottom:18px; }
+  .hoist-label{
+    color:var(--accent); font-size:11px; font-weight:700; letter-spacing:.8px;
+    text-transform:uppercase; margin-bottom:10px;
+  }
+  .cyl-row{ display:flex; gap:30px; }
+  .cylinder{ display:flex; flex-direction:column; align-items:center; width:64px; }
+  .cyl-name{ color:var(--text-main); font-size:12px; font-weight:700; margin-bottom:8px; }
+  .cyl-gauge-wrap{ position:relative; }
+  .cyl-gauge{
+    width:34px; height:160px; background: var(--field-bg); border:1px solid var(--border);
+    border-radius:4px; position:relative; overflow:hidden;
+  }
+  .cyl-fill{
+    position:absolute; left:0; right:0; bottom:0;
+    background: linear-gradient(180deg,#3fd07a,#1e8449);
+    transition: height .4s ease;
+  }
+  .cyl-tick{
+    position:absolute; left:-6px; right:-6px; height:1px; background: var(--border);
+  }
+  .cyl-tick.home{ background: var(--amber); height:2px; }
+  .cyl-tick-label{
+    position:absolute; left:40px; font-size:8px; color:var(--text-dim); white-space:nowrap;
+    transform: translateY(-50%);
+  }
+  .cyl-value-badge{
+    position:absolute; left:100%; margin-left:14px;
+    background: var(--frame); border:1px solid var(--accent); border-radius:3px;
+    padding:3px 7px; font-size:11px; font-weight:700; color:var(--accent);
+    white-space:nowrap; transform: translateY(-50%);
+    box-shadow: 0 2px 6px rgba(0,0,0,.5);
+  }
+  .cyl-value-badge::before{
+    content:''; position:absolute; left:-6px; top:50%; transform:translateY(-50%);
+    border:5px solid transparent; border-right-color: var(--accent);
+  }
+  .cyl-state{ margin-top:8px; font-size:9px; color:var(--text-dim); text-align:center; }
+</style>
+</head>
+<body>
+
+<div class="bezel">
+  <div class="screen">
+    <div class="topbar">
+      <div class="title">T4 &middot; ARMG Access Control</div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+
+    <!-- LOGIN VIEW -->
+    <div id="loginView">
+      <div class="login-card">
+        <h2>Service Login Required</h2>
+        <p class="sub">Enter credentials to access crane HMI controls</p>
+        <div class="field-group">
+          <label>Username</label>
+          <input type="text" id="userInput" placeholder="e.g. Service" autocomplete="off">
+        </div>
+        <div class="field-group">
+          <label>Password</label>
+          <input type="password" id="passInput" placeholder="••••••••" autocomplete="off">
+        </div>
+        <button class="login-btn" onclick="tryLogin()">Log In</button>
+        <div class="err-msg" id="errMsg"></div>
+        <div class="hint">Demo credentials — <strong>Service</strong> / <strong>Maint1234</strong></div>
+      </div>
+    </div>
+
+    <!-- MAIN VIEW -->
+    <div id="mainView">
+      <div class="position-readout">
+        <div class="label">Trolley Position</div>
+        <div><span class="value" id="trolleyVal">14.62</span><span class="unit">m</span></div>
+      </div>
+
+      <div class="header-row">
+        <div class="user-chip">Logged in as <span id="userLabel">—</span></div>
+        <div class="logout" onclick="logout()">Log out</div>
+      </div>
+
+      <div class="section-title">Gate Feedbacks</div>
+      <div class="gate-row">
+        <div class="gate-card" id="gateGrider" onclick="toggleGate('gateGrider')">
+          <div class="gate-name">Trolley Grider Gate</div>
+          <div class="gate-lamp" id="gateGriderLamp"></div>
+          <div class="gate-status" id="gateGriderStatus">UNLOCKED</div>
+        </div>
+        <div class="gate-card" id="gateCabin" onclick="toggleGate('gateCabin')">
+          <div class="gate-name">Trolley Cabin Gate</div>
+          <div class="gate-lamp" id="gateCabinLamp"></div>
+          <div class="gate-status" id="gateCabinStatus">UNLOCKED</div>
+        </div>
+        <div class="gate-card" id="gateWashing" onclick="toggleGate('gateWashing')">
+          <div class="gate-name">Washing Platform</div>
+          <div class="gate-lamp" id="gateWashingLamp"></div>
+          <div class="gate-status" id="gateWashingStatus">UNLOCKED</div>
+        </div>
+      </div>
+
+      <div class="section-title speed-header">
+        <span>Speed Limitation</span>
+        <div class="enable-toggle">
+          <span class="enable-label">Enable</span>
+          <div class="toggle-track" id="speedEnableToggle" onclick="toggleSpeedEnable()">
+            <div class="toggle-knob"></div>
+          </div>
+        </div>
+      </div>
+      <div class="speed-row disabled" id="speedRow">
+        <div class="speed-btn" id="speed5" onclick="setSpeed('speed5')">5%</div>
+        <div class="speed-btn" id="speed10" onclick="setSpeed('speed10')">10%</div>
+        <div class="speed-btn" id="speed50" onclick="setSpeed('speed50')">50%</div>
+      </div>
+
+      <div class="section-title">TLS Cylinder Positions <span style="color:var(--text-dim); font-weight:400; text-transform:none; font-size:10px;">(Home 950mm &middot; Extend +240mm &middot; Retract -240mm)</span></div>
+
+      <div class="hoist-block">
+        <div class="hoist-label">Hoist 1</div>
+        <div class="cyl-row" id="hoist1Row"></div>
+      </div>
+      <div class="hoist-block">
+        <div class="hoist-label">Hoist 2</div>
+        <div class="cyl-row" id="hoist2Row"></div>
+      </div>
+
+      <div class="footer-note">Demo mockup only — not connected to a live PLC/SCADA system</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const CYL_HOME = 950;
+  const CYL_MIN = 710;   // home - 240 (fully retracted)
+  const CYL_MAX = 1190;  // home + 240 (fully extended)
+
+  function buildCylinder(hoistId, letter){
+    const uid = hoistId + '_' + letter;
+    return `
+      <div class="cylinder">
+        <div class="cyl-name">${letter}</div>
+        <div class="cyl-gauge-wrap">
+          <div class="cyl-gauge" id="gauge_${uid}">
+            <div class="cyl-tick" style="bottom:100%"></div>
+            <div class="cyl-tick home" style="bottom:50%"></div>
+            <div class="cyl-tick" style="bottom:0%"></div>
+            <div class="cyl-fill" id="fill_${uid}" style="height:50%"></div>
+          </div>
+          <div class="cyl-value-badge" id="badge_${uid}" style="bottom:50%">950 mm</div>
+        </div>
+        <div class="cyl-state" id="state_${uid}">HOME</div>
+      </div>`;
+  }
+
+  function tick(){
+    const d = new Date();
+    document.getElementById('clock').textContent = d.toLocaleTimeString('en-GB');
+  }
+  setInterval(tick, 1000); tick();
+
+  const USERS = {
+    'service': { pass: 'Maint1234', label: 'SERVICE' }
+  };
+
+  function tryLogin(){
+    const u = document.getElementById('userInput').value.trim().toLowerCase();
+    const p = document.getElementById('passInput').value;
+    const err = document.getElementById('errMsg');
+    const user = USERS[u];
+    if(user && user.pass === p){
+      err.textContent = '';
+      document.getElementById('userLabel').textContent = user.label;
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('mainView').style.display = 'block';
+      animateTrolley();
+      animateCylinders();
+    } else {
+      err.textContent = 'Invalid username or password';
+    }
+  }
+
+  function logout(){
+    document.getElementById('mainView').style.display = 'none';
+    document.getElementById('loginView').style.display = 'flex';
+    document.getElementById('userInput').value = '';
+    document.getElementById('passInput').value = '';
+    document.getElementById('errMsg').textContent = '';
+  }
+
+  function toggleGate(id){
+    const lamp = document.getElementById(id + 'Lamp');
+    const status = document.getElementById(id + 'Status');
+    const isLocked = lamp.classList.toggle('locked');
+    if(isLocked){
+      status.textContent = 'LOCKED';
+      status.className = 'gate-status locked';
+    } else {
+      status.textContent = 'UNLOCKED';
+      status.className = 'gate-status';
+    }
+  }
+
+  function setSpeed(id){
+    ['speed5','speed10','speed50'].forEach(s => document.getElementById(s).classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  function toggleSpeedEnable(){
+    const toggle = document.getElementById('speedEnableToggle');
+    const row = document.getElementById('speedRow');
+    const isOn = toggle.classList.toggle('on');
+    if(isOn){
+      row.classList.remove('disabled');
+    } else {
+      row.classList.add('disabled');
+      ['speed5','speed10','speed50'].forEach(s => document.getElementById(s).classList.remove('active'));
+    }
+  }
+
+  let pos = 14.62;
+  function animateTrolley(){
+    setInterval(() => {
+      pos += (Math.random() - 0.5) * 0.04;
+      document.getElementById('trolleyVal').textContent = pos.toFixed(2);
+    }, 1200);
+  }
+
+  document.getElementById('passInput').addEventListener('keydown', e => {
+    if(e.key === 'Enter') tryLogin();
+  });
+
+  // ---- TLS cylinder gauges ----
+  const cylState = {}; // uid -> current mm value
+
+  function initCylinders(){
+    const h1 = document.getElementById('hoist1Row');
+    const h2 = document.getElementById('hoist2Row');
+    ['A','B','C','D'].forEach(l => {
+      h1.innerHTML += buildCylinder('h1', l);
+      h2.innerHTML += buildCylinder('h2', l);
+      cylState['h1_' + l] = CYL_HOME + (Math.random() - 0.5) * 10;
+      cylState['h2_' + l] = CYL_HOME + (Math.random() - 0.5) * 10;
+    });
+    updateCylinderDisplay();
+  }
+
+  function updateCylinderDisplay(){
+    Object.keys(cylState).forEach(uid => {
+      const val = cylState[uid];
+      const pct = ((val - CYL_MIN) / (CYL_MAX - CYL_MIN)) * 100;
+      const clamped = Math.max(0, Math.min(100, pct));
+      document.getElementById('fill_' + uid).style.height = clamped + '%';
+      document.getElementById('badge_' + uid).style.bottom = clamped + '%';
+      document.getElementById('badge_' + uid).textContent = Math.round(val) + ' mm';
+
+      const stateEl = document.getElementById('state_' + uid);
+      if(val >= CYL_MAX - 5){ stateEl.textContent = 'EXTENDED'; }
+      else if(val <= CYL_MIN + 5){ stateEl.textContent = 'RETRACTED'; }
+      else if(Math.abs(val - CYL_HOME) <= 5){ stateEl.textContent = 'HOME'; }
+      else { stateEl.textContent = 'IN TRANSIT'; }
+    });
+  }
+
+  function animateCylinders(){
+    setInterval(() => {
+      Object.keys(cylState).forEach(uid => {
+        cylState[uid] += (Math.random() - 0.5) * 3;
+        cylState[uid] = Math.max(CYL_MIN, Math.min(CYL_MAX, cylState[uid]));
+      });
+      updateCylinderDisplay();
+    }, 1500);
+  }
+
+  initCylinders();
+
+</script>
+
+</body>
+</html>
